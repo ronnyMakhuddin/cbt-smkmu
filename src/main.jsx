@@ -4,6 +4,10 @@ import { BrowserRouter } from 'react-router-dom';
 import 'katex/dist/katex.min.css';
 import './styles.css';
 import App from './App';
+import { applyTheme, installButtonFx } from './lib/fx';
+
+applyTheme();
+installButtonFx();
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

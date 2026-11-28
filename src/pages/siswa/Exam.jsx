@@ -6,6 +6,7 @@ import { getSiswa, clearSiswa, isSessionError } from '../../lib/siswaSession';
 import { Modal, Spinner, useToast, SchoolLogo } from '../../components/ui';
 import RichText from '../../components/RichText';
 import { LETTERS, isAnswered } from '../../lib/util';
+import { finale, rumble, swish } from '../../lib/fx';
 
 const fsSupported = () => !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
 const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
@@ -99,7 +100,7 @@ export default function Exam() {
     finishing.current = true;
     try {
       const r = await rpc('siswa_selesai', { p_token: me.token, p_peserta: pesertaId });
-      setResult(r); setStatus(r.status); setFinishOpen(false);
+      setResult({ ...r, baru: true }); setStatus(r.status); setFinishOpen(false);
       exitFs();
       if (auto) toast.ok('Waktu habis. Jawaban otomatis dikumpulkan.');
     } catch (e) {
@@ -194,6 +195,14 @@ export default function Exam() {
     };
   }, [active, violation]);
 
+  // efek: ujian baru saja dikumpulkan / peringatan pelanggaran muncul
+  useEffect(() => {
+    if (result?.baru) requestAnimationFrame(() => finale(document.querySelector('.auth-card .stat-ico'), document.querySelector('.nilai-val')));
+  }, [result?.baru]);
+  useEffect(() => {
+    if (warn) requestAnimationFrame(() => rumble(document.querySelector('.modal')));
+  }, [warn]);
+
   const begin = async () => {
     if (fsSupported()) {
       await enterFs();
@@ -201,6 +210,7 @@ export default function Exam() {
     }
     setGuard(false);
     setStarted(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => swish(document.querySelector('.exam-body .clay'), 1)));
   };
 
   /* ---------- Simpan jawaban (dengan antrean retry) ---------- */
@@ -252,7 +262,7 @@ export default function Exam() {
           <h1 className="mt">Ujian Selesai</h1>
           <p className="muted mt">{data.ujian?.nama}</p>
           {result?.nilai != null ? (
-            <div className="clay-in mt"><div className="small muted bold">Nilai kamu</div><div style={{ fontSize: '3rem', fontWeight: 900, color: 'var(--primary)' }}>{result.nilai}</div></div>
+            <div className="clay-in mt"><div className="small muted bold">Nilai kamu</div><div className="nilai-val" style={{ fontSize: '3rem', fontWeight: 900, color: 'var(--primary)', display: 'inline-block' }}>{result.nilai}</div></div>
           ) : <p className="small mt">Jawabanmu sudah tersimpan. Terima kasih!</p>}
           <button className="btn block mt" onClick={() => nav('/siswa', { replace: true })}><Home size={17} /> Kembali ke Beranda</button>
         </div>
@@ -381,10 +391,10 @@ export default function Exam() {
           )}
 
           <div className="row between mt">
-            <button className="btn ghost" disabled={idx === 0} onClick={() => setIdx(idx - 1)}><ChevronLeft size={18} /> Sebelumnya</button>
-            <button className={`btn ${isRagu ? 'amber' : 'ghost'}`} onClick={toggleRagu}><Flag size={17} /> Ragu-ragu</button>
+            <button className="btn ghost" data-fx="prev" disabled={idx === 0} onClick={() => setIdx(idx - 1)}><ChevronLeft size={18} /> Sebelumnya</button>
+            <button className={`btn ${isRagu ? 'amber' : 'ghost'}`} data-fx={isRagu ? undefined : 'waver'} onClick={toggleRagu}><Flag size={17} /> Ragu-ragu</button>
             {idx < soal.length - 1
-              ? <button className="btn" onClick={() => setIdx(idx + 1)}>Berikutnya <ChevronRight size={18} /></button>
+              ? <button className="btn" data-fx="next" onClick={() => setIdx(idx + 1)}>Berikutnya <ChevronRight size={18} /></button>
               : <button className="btn mint" onClick={() => setFinishOpen(true)}><Send size={17} /> Selesai</button>}
           </div>
         </div>

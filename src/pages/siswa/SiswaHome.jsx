@@ -5,6 +5,7 @@ import { rpc } from '../../lib/supabase';
 import { getSiswa, clearSiswa, isSessionError } from '../../lib/siswaSession';
 import { Modal, Empty, Spinner, useToast, SchoolLogo, useSettings } from '../../components/ui';
 import { fmtDate } from '../../lib/util';
+import { welcome, takeFx } from '../../lib/fx';
 
 export default function SiswaHome() {
   const nav = useNavigate();
@@ -32,6 +33,8 @@ export default function SiswaHome() {
   }, [me]);
 
   useEffect(() => { if (!me?.token) nav('/', { replace: true }); else load(); }, []);
+  // baru login: dampak "ドン" di kartu sapaan, bukan di halaman login yang sudah hilang
+  useEffect(() => { if (me?.token && takeFx('welcome')) requestAnimationFrame(() => welcome(document.querySelector('.home-hello'))); }, []);
 
   const start = async () => {
     setBusy(true);
@@ -46,7 +49,7 @@ export default function SiswaHome() {
 
   return (
     <div style={{ maxWidth: 980, margin: '0 auto', padding: '20px 16px 60px' }}>
-      <div className="clay tint-primary row mb" style={{ gap: 16 }}>
+      <div className="clay tint-primary row mb home-hello" style={{ gap: 16 }}>
         <SchoolLogo size={58} />
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="small" style={{ opacity: 0.85 }}>{settings.nama_sekolah}</div>

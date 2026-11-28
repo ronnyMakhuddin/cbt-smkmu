@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { X, Inbox, AlertTriangle } from 'lucide-react';
 import { supabase, isConfigured } from '../lib/supabase';
+import { toastFx } from '../lib/fx';
 
 /* ---------- Toast ---------- */
 const ToastCtx = createContext(null);
@@ -9,6 +10,7 @@ export function ToastProvider({ children }) {
   const push = useCallback((msg, type = 'ok') => {
     const id = Math.random();
     setItems((s) => [...s, { id, msg, type }]);
+    requestAnimationFrame(() => requestAnimationFrame(() => toastFx(document.querySelector(`[data-toast="${id}"]`), type === 'ok')));
     setTimeout(() => setItems((s) => s.filter((t) => t.id !== id)), type === 'err' ? 5000 : 3000);
   }, []);
   const api = { ok: (m) => push(m, 'ok'), err: (m) => push(m?.message || String(m), 'err') };
@@ -17,7 +19,7 @@ export function ToastProvider({ children }) {
       {children}
       <div className="toasts">
         {items.map((t) => (
-          <div key={t.id} className={`clay-sm toast ${t.type}`}>{t.msg}</div>
+          <div key={t.id} data-toast={t.id} className={`clay-sm toast ${t.type}`}>{t.msg}</div>
         ))}
       </div>
     </ToastCtx.Provider>

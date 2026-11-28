@@ -4,6 +4,7 @@ import { User, Lock, LogIn, Eye, EyeOff } from 'lucide-react';
 import { rpc } from '../../lib/supabase';
 import { getSiswa, setSiswa } from '../../lib/siswaSession';
 import { useSettings, SchoolLogo } from '../../components/ui';
+import { queueFx } from '../../lib/fx';
 
 export default function SiswaLogin() {
   const nav = useNavigate();
@@ -22,6 +23,7 @@ export default function SiswaLogin() {
     try {
       const s = await rpc('siswa_login', { p_nis: nis.trim(), p_password: pw });
       setSiswa(s);
+      queueFx('welcome');
       nav('/siswa', { replace: true });
     } catch (e2) { setErr(e2.message); } finally { setBusy(false); }
   };

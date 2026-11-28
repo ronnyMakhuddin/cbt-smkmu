@@ -62,7 +62,7 @@ img { max-width: 100%; }
   padding: 11px 18px; border-radius: 16px; color: #fff; background: var(--c);
   box-shadow: 5px 6px 14px color-mix(in srgb, var(--c) 40%, transparent),
     inset 3px 3px 6px rgba(255, 255, 255, 0.38), inset -3px -4px 7px rgba(0, 0, 0, 0.16);
-  transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.15s;
+  transition: filter 0.15s ease, box-shadow 0.15s;
   white-space: nowrap; text-decoration: none;
 }
 .btn:hover { filter: brightness(1.05); transform: translateY(-1px); }
