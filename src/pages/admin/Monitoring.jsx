@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { RefreshCw, Unlock, Square, RotateCcw, LogOut, Download, Calculator, ShieldAlert, MonitorCheck, CalendarPlus } from 'lucide-react';
+import { RefreshCw, Unlock, Square, RotateCcw, LogOut, Download, Calculator, ShieldAlert, MonitorCheck, CalendarPlus, FileSpreadsheet, Upload } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { randomToken } from '../../lib/util';
 import { supabase, q, rpc, fetchAll } from '../../lib/supabase';
 import { Modal, Empty, Spinner, Field, useToast, useConfirm } from '../../components/ui';
-import { downloadSheet } from '../../lib/excel';
+import { downloadSheet, downloadBook, readSheet } from '../../lib/excel';
 import { fmtDate } from '../../lib/util';
 
 const STATUS = {
@@ -30,6 +30,9 @@ export default function Monitoring() {
   const [logs, setLogs] = useState(null);
   const [susulan, setSusulan] = useState(null);
   const navigate = useNavigate();
+  const fileRef = useRef();
+  const [busy, setBusy] = useState(false);
+  const [hasilImpor, setHasilImpor] = useState(null);
 
   useEffect(() => {
     (async () => {
@@ -52,7 +55,7 @@ export default function Monitoring() {
       const [siswa, peserta] = await Promise.all([
         u.siswa_ids?.length ? fetchAll(() => supabase.from('siswa').select('id,nis,nama,kelas_id,session_token,last_seen').in('id', u.siswa_ids).order('nama'))
           : u.kelas_ids.length ? fetchAll(() => supabase.from('siswa').select('id,nis,nama,kelas_id,session_token,last_seen').in('kelas_id', u.kelas_ids).order('nama')) : [],
-        fetchAll(() => supabase.from('peserta_ujian').select('id,siswa_id,status,mulai_at,batas_at,selesai_at,nilai,benar,pelanggaran,jawaban').eq('ujian_id', ujianId)),
+        fetchAll(() => supabase.from('peserta_ujian').select('*').eq('ujian_id', ujianId)),
       ]);
       const pMap = Object.fromEntries(peserta.map((p) => [p.siswa_id, p]));
       setUjian(u);
@@ -120,9 +123,47 @@ export default function Monitoring() {
   const exportXls = () => downloadSheet(`nilai_${ujian?.nama || 'ujian'}.xlsx`, filtered.map((r, i) => ({
     No: i + 1, NIS: r.nis, Nama: r.nama, Kelas: kelasMap[r.kelas_id] || '', Status: STATUS[r.status][0],
     Dijawab: r.p ? Object.keys(r.p.jawaban || {}).length : 0, 'Jumlah Soal': total,
-    'Benar Penuh': r.p?.benar ?? '', Nilai: r.p?.nilai ?? '', Pelanggaran: r.p?.pelanggaran ?? 0,
+    'Benar Penuh': r.p?.benar ?? '', Nilai: r.p?.nilai ?? '', 'Sumber Nilai': r.p ? (r.p.nilai_manual ? 'Impor' : 'CBT') : '', Pelanggaran: r.p?.pelanggaran ?? 0,
     Mulai: r.p ? fmtDate(r.p.mulai_at) : '', Selesai: r.p ? fmtDate(r.p.selesai_at) : '',
-  })), 'Nilai', [5, 12, 28, 12, 13, 9, 11, 11, 8, 11, 18, 18]);
+  })), 'Nilai', [5, 12, 28, 12, 13, 9, 11, 11, 8, 12, 11, 18, 18]);
+
+  const namaFile = (s) => String(s || 'ujian').replace(/[\\/:*?"<>|]+/g, '-').trim();
+  const templateNilai = () => {
+    const isi = [...filtered].sort((a, b) => (kelasMap[a.kelas_id] || '').localeCompare(kelasMap[b.kelas_id] || '') || a.nama.localeCompare(b.nama));
+    downloadBook(`template_nilai_${namaFile(ujian?.nama)}${fKelas ? `_${namaFile(kelasMap[fKelas])}` : ''}.xlsx`, [
+      {
+        name: 'Nilai', cols: [5, 14, 30, 14, 9],
+        rows: isi.map((r, i) => ({ no: i + 1, nis: r.nis, nama: r.nama, kelas: kelasMap[r.kelas_id] || '', nilai: r.p?.nilai ?? '' })),
+      },
+      {
+        name: 'Petunjuk', cols: [90],
+        aoa: [
+          [`Template impor nilai: ${ujian?.nama || ''}`],
+          [''],
+          ['1. Isi kolom "nilai" (0-100) di sheet Nilai. Desimal boleh, contoh 85,5 atau 85.5.'],
+          ['2. Jangan ubah kolom "nis" dan judul kolom. Kolom no, nama, dan kelas hanya untuk memudahkan.'],
+          ['3. Baris dengan nilai kosong dilewati, nilai lama siswa tersebut tidak berubah.'],
+          ['4. Simpan, lalu unggah lewat tombol "Impor Nilai" di menu Monitoring & Nilai pada ujian yang sama.'],
+          ['5. Nilai hasil impor ditandai "manual" dan tidak berubah saat tombol Hitung Ulang ditekan.'],
+          ['   Untuk kembali ke nilai CBT, reset ujian siswa tersebut lalu siswa mengerjakan ulang.'],
+        ],
+      },
+    ]);
+  };
+
+  const imporNilai = async (file) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const data = (await readSheet(file)).filter((r) => r.nis && r.nilai !== '');
+      if (!data.length) throw new Error('Tidak ada baris yang berisi nis dan nilai. Gunakan file dari tombol Template Nilai.');
+      const salah = data.filter((r) => { const v = Number(r.nilai.replace(',', '.')); return Number.isNaN(v) || v < 0 || v > 100; });
+      if (salah.length && !(await confirm(`${salah.length} baris nilainya tidak valid (harus angka 0-100) dan akan dilewati. Lanjutkan?`, { danger: false }))) return;
+      const res = await rpc('admin_impor_nilai', { p_ujian: ujianId, p_data: data.map((r) => ({ nis: r.nis, nilai: r.nilai })) });
+      setHasilImpor(res);
+      load();
+    } catch (e) { toast.err(e); } finally { setBusy(false); }
+  };
 
   return (
     <div>
@@ -163,6 +204,9 @@ export default function Monitoring() {
               <div className="row">
                 <button className="btn amber sm" onClick={openSusulan}><CalendarPlus size={15} /> Buat Susulan</button>
                 <button className="btn ghost sm" onClick={hitungUlang}><Calculator size={15} /> Hitung Ulang</button>
+                <button className="btn ghost sm" onClick={templateNilai} title="Unduh daftar peserta (sesuai filter) untuk diisi nilainya"><FileSpreadsheet size={15} /> Template Nilai</button>
+                <button className="btn sky sm" disabled={busy} onClick={() => fileRef.current.click()}><Upload size={15} /> Impor Nilai</button>
+                <input ref={fileRef} type="file" hidden accept=".xlsx,.xls,.csv" onChange={(e) => { imporNilai(e.target.files[0]); e.target.value = ''; }} />
                 <button className="btn mint sm" onClick={exportXls}><Download size={15} /> Export Nilai</button>
               </div>
             </div>
@@ -186,7 +230,7 @@ export default function Monitoring() {
                             <div className="tiny muted">{dijawab}/{total}</div>
                           </td>
                           <td>{r.p?.pelanggaran ? <button className="badge red" style={{ border: 0, cursor: 'pointer' }} onClick={() => showLog(r)}><ShieldAlert size={12} /> {r.p.pelanggaran}</button> : <span className="muted">0</span>}</td>
-                          <td className="bold" style={{ fontSize: '1.05rem' }}>{r.p?.nilai ?? '-'}</td>
+                          <td className="bold" style={{ fontSize: '1.05rem' }}>{r.p?.nilai ?? '-'}{r.p?.nilai_manual && <div><span className="badge amber" style={{ padding: '1px 6px' }} title="Nilai hasil impor Excel">manual</span></div>}</td>
                           <td style={{ whiteSpace: 'nowrap' }}>
                             {r.status === 'terkunci' && <button className="btn mint sm" onClick={() => unlock(r)}><Unlock size={14} /> Buka</button>}{' '}
                             {r.status === 'berlangsung' && <button className="btn amber icon sm" title="Selesaikan paksa" onClick={() => forceFinish(r)}><Square size={14} /></button>}{' '}
@@ -227,6 +271,19 @@ export default function Monitoring() {
               </label>
             ))}
           </div>
+        </Modal>
+      )}
+
+      {hasilImpor && (
+        <Modal title="Hasil Impor Nilai" onClose={() => setHasilImpor(null)}
+          footer={<button className="btn" onClick={() => setHasilImpor(null)}>Tutup</button>}>
+          <p><b>{hasilImpor.diimpor}</b> nilai berhasil disimpan.</p>
+          {hasilImpor.dilewati?.length > 0 && (
+            <>
+              <p className="small muted">{hasilImpor.dilewati.length} baris dilewati karena NIS tidak terdaftar sebagai peserta ujian ini atau nilainya tidak valid:</p>
+              <div className="clay-in small" style={{ maxHeight: '30vh', overflowY: 'auto' }}>{hasilImpor.dilewati.join(', ')}</div>
+            </>
+          )}
         </Modal>
       )}
 

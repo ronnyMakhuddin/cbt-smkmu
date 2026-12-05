@@ -124,6 +124,9 @@ create table if not exists public.peserta_ujian (
   unique (ujian_id, siswa_id)
 );
 
+-- Nilai yang diimpor dari Excel (ujian kertas/praktik/remedial) tidak dihitung ulang otomatis
+alter table public.peserta_ujian add column if not exists nilai_manual boolean not null default false;
+
 create table if not exists public.log_pelanggaran (
   id bigserial primary key,
   peserta_id uuid not null references public.peserta_ujian(id) on delete cascade,
@@ -265,6 +268,7 @@ declare
   j jsonb; n int; c int; salah int; skor numeric; hasil numeric;
 begin
   select * into p from public.peserta_ujian where id = p_peserta;
+  if p.nilai_manual then return p.nilai; end if;
   select * into u from public.ujian where id = p.ujian_id;
   for q in select * from public.soal where id = any(p.urutan_soal) loop
     total := total + q.bobot;
@@ -562,6 +566,39 @@ begin
   return n;
 end $$;
 
+-- Impor nilai dari Excel. p_data: [{"nis": "...", "nilai": 85}, ...]
+-- Hanya siswa peserta ujian ini yang diproses; nilai disimpan sebagai nilai manual.
+create or replace function public.admin_impor_nilai(p_ujian uuid, p_data jsonb)
+returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  u public.ujian; s public.siswa; r jsonb; v numeric;
+  n int := 0; lewati text[] := '{}';
+begin
+  if not public.boleh_ujian(p_ujian) then raise exception 'Akses ditolak'; end if;
+  select * into u from public.ujian where id = p_ujian;
+  if not found then raise exception 'Ujian tidak ditemukan'; end if;
+  for r in select * from jsonb_array_elements(coalesce(p_data, '[]'::jsonb)) loop
+    select * into s from public.siswa where nis = trim(r ->> 'nis');
+    if not found or not public._peserta_sah(u, s) then
+      lewati := lewati || coalesce(r ->> 'nis', '?'); continue;
+    end if;
+    begin
+      v := replace(trim(r ->> 'nilai'), ',', '.')::numeric;
+    exception when others then
+      lewati := lewati || s.nis; continue;
+    end;
+    if v is null or v < 0 or v > 100 then lewati := lewati || s.nis; continue; end if;
+    insert into public.peserta_ujian (ujian_id, siswa_id, status, mulai_at, selesai_at, nilai, nilai_manual)
+    values (p_ujian, s.id, 'selesai', now(), now(), round(v, 2), true)
+    on conflict (ujian_id, siswa_id) do update
+      set nilai = excluded.nilai, nilai_manual = true, status = 'selesai',
+          selesai_at = coalesce(public.peserta_ujian.selesai_at, now());
+    n := n + 1;
+  end loop;
+  return json_build_object('diimpor', n, 'dilewati', lewati);
+end $$;
+
 -- ---------------------------------------------------------------------
 -- AKUN ADMIN & GURU
 -- ---------------------------------------------------------------------
@@ -672,6 +709,7 @@ grant execute on function public.siswa_selesai(uuid, uuid) to anon, authenticate
 grant execute on function public.admin_finalisasi_kadaluarsa(uuid) to authenticated;
 grant execute on function public.admin_selesaikan(uuid) to authenticated;
 grant execute on function public.admin_hitung_ulang(uuid) to authenticated;
+grant execute on function public.admin_impor_nilai(uuid, jsonb) to authenticated;
 grant execute on function public.is_admin() to authenticated;
 grant execute on function public.is_staf() to authenticated;
 grant execute on function public.boleh_bank(uuid) to authenticated;

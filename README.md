@@ -19,6 +19,7 @@ Aplikasi ujian berbasis komputer (Computer Based Test) untuk SMK. Dibangun denga
 - **Cetak naskah soal** (kop sekolah, petunjuk, 1 atau 2 kolom) beserta **kunci jawaban** di halaman terpisah
 - **Administrasi ujian**: cetak **daftar hadir** dan **berita acara** per kelas/ruang/sesi, terisi otomatis dari data login ujian
 - **Ujian susulan**: dari Monitoring pilih siswa yang belum ikut, ujian susulan (soal sama, token baru) hanya terlihat oleh siswa tersebut
+- **Template & impor nilai**: di Monitoring unduh *Template Nilai* (daftar peserta sesuai filter kelas), isi kolom nilai 0-100, lalu *Impor Nilai*. Cocok untuk ujian kertas/praktik/remedial; nilai impor ditandai "manual" dan tidak tertimpa Hitung Ulang. Perlu menjalankan ulang `supabase/schema.sql`.
 - **Kartu ujian** siap cetak (8 per A4) berisi logo, identitas, username, password, serta **jadwal & token ujian**
 - **Pengaturan sekolah & logo**, ganti password admin
 

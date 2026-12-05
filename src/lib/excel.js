@@ -20,3 +20,14 @@ export function downloadSheet(filename, rows, sheetName = 'Data', colWidths) {
   XLSX.utils.book_append_sheet(wb, ws, sheetName);
   XLSX.writeFile(wb, filename);
 }
+
+// sheets: [{ name, rows, cols? }] atau [{ name, aoa, cols? }] (array of arrays)
+export function downloadBook(filename, sheets) {
+  const wb = XLSX.utils.book_new();
+  for (const s of sheets) {
+    const ws = s.aoa ? XLSX.utils.aoa_to_sheet(s.aoa) : XLSX.utils.json_to_sheet(s.rows);
+    if (s.cols) ws['!cols'] = s.cols.map((w) => ({ wch: w }));
+    XLSX.utils.book_append_sheet(wb, ws, s.name);
+  }
+  XLSX.writeFile(wb, filename);
+}
