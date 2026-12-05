@@ -16,8 +16,11 @@ const enterFs = async () => {
     if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
     else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
   } catch { /* ditolak browser */ }
+  // Chrome/Edge: tangkap tombol Windows saat layar penuh agar menu Start tidak terbuka
+  try { await navigator.keyboard?.lock?.(['MetaLeft', 'MetaRight']); } catch { /* tidak didukung */ }
 };
 const exitFs = () => {
+  try { navigator.keyboard?.unlock?.(); } catch { /* abaikan */ }
   try { if (isFullscreen()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch { /* abaikan */ }
 };
 
@@ -158,6 +161,12 @@ export default function Exam() {
     const onKey = (e) => {
       const k = e.key?.toLowerCase();
       const ctrl = e.ctrlKey || e.metaKey;
+      if (k === 'meta' || k === 'os' || e.code === 'MetaLeft' || e.code === 'MetaRight') {
+        e.preventDefault();
+        e.stopPropagation();
+        violation('Menekan tombol Windows');
+        return;
+      }
       if (k === 'printscreen') {
         e.preventDefault();
         navigator.clipboard?.writeText('').catch(() => {});
@@ -171,6 +180,12 @@ export default function Exam() {
         e.stopPropagation();
       }
     };
+    // sebagian browser hanya mengirim keyup untuk tombol Windows (atau keyup PrintScreen)
+    const onKeyUp = (e) => {
+      const k = e.key?.toLowerCase();
+      if (k === 'meta' || k === 'os' || e.code === 'MetaLeft' || e.code === 'MetaRight') violation('Menekan tombol Windows');
+      else if (k === 'printscreen') { navigator.clipboard?.writeText('').catch(() => {}); violation('Mencoba screenshot'); }
+    };
     const beforeUnload = (e) => { e.preventDefault(); e.returnValue = ''; };
     const onPop = () => { history.pushState(null, '', location.href); };
     history.pushState(null, '', location.href);
@@ -181,6 +196,7 @@ export default function Exam() {
     document.addEventListener('webkitfullscreenchange', onFs);
     ['contextmenu', 'copy', 'cut', 'paste', 'dragstart', 'selectstart', 'drop'].forEach((ev) => document.addEventListener(ev, block));
     window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keyup', onKeyUp, true);
     window.addEventListener('beforeunload', beforeUnload);
     window.addEventListener('popstate', onPop);
     return () => {
@@ -190,6 +206,7 @@ export default function Exam() {
       document.removeEventListener('webkitfullscreenchange', onFs);
       ['contextmenu', 'copy', 'cut', 'paste', 'dragstart', 'selectstart', 'drop'].forEach((ev) => document.removeEventListener(ev, block));
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('beforeunload', beforeUnload);
       window.removeEventListener('popstate', onPop);
     };
